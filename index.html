@@ -17,7 +17,6 @@
 <style>
   :root {
     --bg: #0d2418;
-    --fill: #1b4f35;
     --line: #3a6650;
     --text: #f4faf6;
     --muted: #b9d1c4;
@@ -41,20 +40,7 @@
     touch-action: manipulation;
   }
 
-  /* The screen fills from the bottom as the next beep approaches. */
-  #fill {
-    position: fixed;
-    inset: 0;
-    background: var(--fill);
-    transform: scaleY(0);
-    transform-origin: bottom;
-  }
-  body.beeping #fill { background: var(--beep); transform: scaleY(1) !important; }
-  body.beeping #run { color: var(--on-beep); }
-  body.beeping #run .soft { color: var(--on-beep); }
-
   main {
-    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
@@ -138,12 +124,10 @@
   }
   .primary { background: var(--beep); color: var(--on-beep); }
   .secondary { background: var(--bg); color: var(--text); border-color: var(--line) !important; }
-  body.beeping .primary { background: var(--on-beep); color: var(--beep); }
   button { cursor: pointer; }
   button:active { opacity: .75; }
   button:disabled { opacity: .4; cursor: default; }
   :focus-visible { outline: 3px solid var(--beep); outline-offset: 2px; }
-  body.beeping :focus-visible { outline-color: var(--on-beep); }
 
   @media (orientation: landscape) and (max-height: 480px) {
     main { max-width: 640px; padding-top: 12px; padding-bottom: 12px; }
@@ -156,7 +140,6 @@
 </style>
 </head>
 <body>
-<div id="fill" aria-hidden="true"></div>
 <main>
   <section id="setup">
     <h1>Cadence Timer</h1>
@@ -440,23 +423,14 @@ function setText(id, value) {
 }
 
 function draw() {
-  let filled = 0, beeping = false;
-  if (state !== 'setup') {
-    const t = audio.currentTime;
-    const done = state === 'done';
-    const next = done ? session.beeps : nextBeep(t);
-    const finished = next === session.beeps;
-    const from = next ? beepTime(session, next - 1) : 0;
-    const to = beepTime(session, next);
-    beeping = state === 'running' && next > 0 && t - from < BEEP_SECONDS;
-    filled = finished ? 1 : (t - from) / (to - from);
-    setText('label', state === 'paused' ? 'Paused' : finished ? 'All beeps finished' : next ? 'Next beep in' : 'Get ready');
-    setText('count', finished ? 'Done' : String(Math.max(1, Math.ceil(to - t))));
-    $('count').classList.toggle('word', finished);
-    setText('progress', `${next} of ${session.beeps} beeps, ${clock(Math.min(t, lastBeepTime(session)))} of ${clock(lastBeepTime(session))}`);
-  }
-  $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, filled))})`;
-  document.body.classList.toggle('beeping', beeping);
+  if (state === 'setup') return;
+  const t = audio.currentTime;
+  const next = state === 'done' ? session.beeps : nextBeep(t);
+  const finished = next === session.beeps;
+  setText('label', state === 'paused' ? 'Paused' : finished ? 'All beeps finished' : next ? 'Next beep in' : 'Get ready');
+  setText('count', finished ? 'Done' : String(Math.max(1, Math.ceil(beepTime(session, next) - t))));
+  $('count').classList.toggle('word', finished);
+  setText('progress', `${next} of ${session.beeps} beeps, ${clock(Math.min(t, lastBeepTime(session)))} of ${clock(lastBeepTime(session))}`);
 }
 
 (function tick() {
