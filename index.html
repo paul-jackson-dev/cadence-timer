@@ -109,7 +109,7 @@
   .stepper input::-webkit-inner-spin-button,
   .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .row input[type=checkbox] { width: 28px; height: 28px; margin-right: 10px; accent-color: var(--beep); }
-  #summary { font-variant-numeric: tabular-nums; }
+  #summary, #finish { font-variant-numeric: tabular-nums; }
   .error { color: var(--error); }
 
   #run { text-align: center; }
@@ -191,6 +191,7 @@
       </div>
     </div>
     <p id="summary" class="soft" role="status"></p>
+    <p id="finish" class="soft"></p>
     <div class="actions"><button type="button" id="start" class="primary">Start</button></div>
   </section>
 
@@ -293,8 +294,17 @@ function showSettings() {
   $('summary').classList.toggle('error', tooLong);
   $('summary').textContent = tooLong
     ? 'That is longer than an hour. Use fewer beeps or a shorter interval.'
-    : `Last beep at ${clock(lastBeepTime(settings))}`;
+    : `Runtime - ${clock(lastBeepTime(settings))}`;
+  $('finish').hidden = tooLong;
+  showFinish();
 }
+
+// When the last beep would sound if you tapped Start now.
+function showFinish() {
+  const at = new Date(Date.now() + lastBeepTime(settings) * 1000);
+  setText('finish', `Finishes at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+}
+setInterval(() => { if (state === 'setup') showFinish(); }, 1000);
 
 for (const key of FIELDS) {
   $(key).addEventListener('change', () => {
@@ -420,6 +430,7 @@ function setState(next) {
       artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }]
     });
   }
+  if (state === 'setup') showFinish();
   updateWakeLock();
   draw();
 }
