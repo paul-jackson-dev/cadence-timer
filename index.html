@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cadence Timer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Evenly spaced beeps for workout sets.">
+<meta name="theme-color" content="#0d2418">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cadence">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0d2418;
+    --fill: #1b4f35;
+    --line: #3a6650;
+    --text: #f4faf6;
+    --muted: #b9d1c4;
+    --beep: #ffd84d;
+    --on-beep: #12241a;
+    --error: #ffb4a6;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 17px;
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /* The screen fills from the bottom as the next beep approaches. */
+  #fill {
+    position: fixed;
+    inset: 0;
+    background: var(--fill);
+    transform: scaleY(0);
+    transform-origin: bottom;
+  }
+  body.beeping #fill { background: var(--beep); transform: scaleY(1) !important; }
+  body.beeping #run { color: var(--on-beep); }
+  body.beeping #run .soft { color: var(--on-beep); }
+
+  main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  }
+  section { flex: 1; display: flex; flex-direction: column; }
+  h1 { font-size: 28px; line-height: 1.2; font-weight: 700; }
+  .soft { color: var(--muted); }
+
+  #setup .rows { margin: 24px 0 16px; }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 76px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .row label { font-weight: 600; }
+  .row label small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .stepper { display: flex; align-items: center; gap: 4px; flex: none; }
+  .stepper button {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 24px;
+    line-height: 1;
+  }
+  .stepper input {
+    width: 64px;
+    height: 48px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .stepper input::-webkit-inner-spin-button,
+  .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .row input[type=checkbox] { width: 28px; height: 28px; margin-right: 10px; accent-color: var(--beep); }
+  #summary { font-variant-numeric: tabular-nums; }
+  .error { color: var(--error); }
+
+  #run { text-align: center; }
+  #label { font-size: 20px; font-weight: 600; }
+  #count {
+    margin: auto 0;
+    font-size: min(46vw, 34vh, 220px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  #count.word { font-size: min(24vw, 112px); }
+  #progress { font-size: 20px; font-variant-numeric: tabular-nums; }
+
+  .actions { display: flex; gap: 12px; margin-top: auto; padding-top: 24px; }
+  #run .actions { margin-top: 0; }
+  .actions button {
+    flex: 1;
+    min-height: 60px;
+    border-radius: 30px;
+    border: 2px solid transparent;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .primary { background: var(--beep); color: var(--on-beep); }
+  .secondary { background: var(--bg); color: var(--text); border-color: var(--line) !important; }
+  body.beeping .primary { background: var(--on-beep); color: var(--beep); }
+  button { cursor: pointer; }
+  button:active { opacity: .75; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 3px solid var(--beep); outline-offset: 2px; }
+  body.beeping :focus-visible { outline-color: var(--on-beep); }
+
+  @media (orientation: landscape) and (max-height: 480px) {
+    main { max-width: 640px; padding-top: 12px; padding-bottom: 12px; }
+    .row { min-height: 60px; }
+    #count { font-size: 38vh; }
+    #count.word { font-size: 28vh; }
+    .actions { padding-top: 12px; }
+    .actions button { min-height: 48px; }
+  }
+</style>
+</head>
+<body>
+<div id="fill" aria-hidden="true"></div>
+<main>
+  <section id="setup">
+    <h1>Cadence Timer</h1>
+    <div class="rows">
+      <div class="row">
+        <label for="beeps">Beeps</label>
+        <div class="stepper">
+          <button type="button" data-for="beeps" data-step="-1" aria-label="Fewer beeps">&minus;</button>
+          <input id="beeps" type="number" inputmode="numeric" min="1" max="200">
+          <button type="button" data-for="beeps" data-step="1" aria-label="More beeps">+</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="interval">Interval<small>Seconds between beeps</small></label>
+        <div class="stepper">
+          <button type="button" data-for="interval" data-step="-1" aria-label="Shorter interval">&minus;</button>
+          <input id="interval" type="number" inputmode="numeric" min="1" max="600">
+          <button type="button" data-for="interval" data-step="1" aria-label="Longer interval">+</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="delay">Get ready<small>Seconds to the first beep</small></label>
+        <div class="stepper">
+          <button type="button" data-for="delay" data-step="-1" aria-label="Less time to get ready">&minus;</button>
+          <input id="delay" type="number" inputmode="numeric" min="3" max="300">
+          <button type="button" data-for="delay" data-step="1" aria-label="More time to get ready">+</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="awake">Keep screen on<small>Uses more battery</small></label>
+        <input id="awake" type="checkbox">
+      </div>
+    </div>
+    <p id="summary" class="soft" role="status"></p>
+    <div class="actions"><button type="button" id="start" class="primary">Start</button></div>
+  </section>
+
+  <section id="run" hidden>
+    <p id="label"></p>
+    <p id="count"></p>
+    <p id="progress" class="soft"></p>
+    <div class="actions">
+      <button type="button" id="stop" class="secondary">Stop</button>
+      <button type="button" id="main" class="primary">Pause</button>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+/* ---- Audio track ----------------------------------------------------------
+   The whole workout is rendered up front as one WAV file and played by a
+   normal audio element. JavaScript timers stop when an iPhone locks; an audio
+   file that is already playing is allowed to carry on. The clock on screen is
+   read back from the audio, so the two cannot drift apart. */
+const RATE = 8000;            // plenty for an 800 Hz beep, and keeps files small
+const BEEP_HZ = 800;
+const BEEP_SECONDS = 0.3;
+const KEEP_ALIVE_HZ = 20;     // inaudible; stops Bluetooth speakers going to sleep
+const KEEP_ALIVE_LEVEL = 0.02;
+const TAIL_SECONDS = 1;       // so the last beep is not clipped
+const WAKE_SECONDS = 3;       // lead-in a sleeping Bluetooth speaker needs
+const MAX_SECONDS = 3600;
+
+const beepTime = (s, i) => s.delay + i * s.interval;                       // i counts from 0
+const lastBeepTime = s => beepTime(s, s.beeps - 1);
+const trackSeconds = s => lastBeepTime(s) + BEEP_SECONDS + TAIL_SECONDS;
+
+function buildTrack(s) {
+  const samples = Math.ceil(trackSeconds(s) * RATE);
+  const buffer = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(buffer);
+  const text = (at, str) => { for (let i = 0; i < str.length; i++) view.setUint8(at + i, str.charCodeAt(i)); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + samples * 2, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true);                // PCM, mono
+  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, samples * 2, true);
+
+  const pcm = new Int16Array(buffer, 44);
+  const cycle = RATE / KEEP_ALIVE_HZ;
+  const hum = Int16Array.from({ length: cycle }, (_, i) =>
+    Math.round(32767 * KEEP_ALIVE_LEVEL * Math.sin(2 * Math.PI * i / cycle)));
+  for (let i = 0; i < samples; i += cycle) pcm.set(hum.subarray(0, Math.min(cycle, samples - i)), i);
+
+  const length = Math.round(BEEP_SECONDS * RATE);
+  const ramp = Math.round(0.005 * RATE);                                   // fade the edges to avoid clicks
+  const beep = Int16Array.from({ length }, (_, i) =>
+    Math.round(32767 * Math.min(1, i / ramp, (length - i) / ramp) * Math.sin(2 * Math.PI * BEEP_HZ * i / RATE)));
+  for (let b = 0; b < s.beeps; b++) pcm.set(beep, beepTime(s, b) * RATE);
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+/* ---- Settings ------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+const FIELDS = ['beeps', 'interval', 'delay'];
+const STORE = 'cadence-timer.settings';
+const settings = { beeps: 15, interval: 34, delay: 15, awake: false };
+
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE)) || {};
+  for (const key of FIELDS) if (Number.isInteger(saved[key])) settings[key] = clamp(key, saved[key]);
+  settings.awake = saved.awake === true;
+} catch { /* nothing saved, or storage is unavailable */ }
+
+function clamp(key, value) {
+  return Math.min(+$(key).max, Math.max(+$(key).min, value));
+}
+
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+function changeSetting(key, value) {
+  settings[key] = value;
+  try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* still works, just not remembered */ }
+  showSettings();
+}
+
+function showSettings() {
+  for (const key of FIELDS) {
+    $(key).value = settings[key];
+    for (const button of document.querySelectorAll(`[data-for=${key}]`)) {
+      button.disabled = clamp(key, settings[key] + +button.dataset.step) === settings[key];
+    }
+  }
+  $('awake').checked = settings.awake;
+  const tooLong = trackSeconds(settings) > MAX_SECONDS;
+  $('start').disabled = tooLong;
+  $('summary').classList.toggle('error', tooLong);
+  $('summary').textContent = tooLong
+    ? 'That is longer than an hour. Use fewer beeps or a shorter interval.'
+    : `Last beep at ${clock(lastBeepTime(settings))}`;
+}
+
+for (const key of FIELDS) {
+  $(key).addEventListener('change', () => {
+    const typed = Math.round($(key).valueAsNumber);
+    changeSetting(key, Number.isFinite(typed) ? clamp(key, typed) : settings[key]);
+  });
+  $(key).addEventListener('focus', () => $(key).select());
+}
+for (const button of document.querySelectorAll('.stepper button')) {
+  button.addEventListener('click', () => {
+    const key = button.dataset.for;
+    changeSetting(key, clamp(key, settings[key] + +button.dataset.step));
+  });
+}
+$('awake').addEventListener('change', () => changeSetting('awake', $('awake').checked));
+
+/* ---- Player -------------------------------------------------------------- */
+const audio = new Audio();
+let state = 'setup';          // setup | running | paused | done
+let session = null;           // the settings the current track was built from
+let trackUrl = null;
+
+// Ask iOS to treat this as real playback: ignores the silent switch, keeps going when locked.
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
+
+function start() {
+  session = { ...settings };
+  if (trackUrl) URL.revokeObjectURL(trackUrl);
+  trackUrl = URL.createObjectURL(buildTrack(session));
+  audio.src = trackUrl;
+  setState('running');
+  play();
+}
+
+function play() {
+  audio.play().catch(error => {
+    if (error.name === 'AbortError') return;                               // stopped before it got going
+    stop();
+    $('summary').classList.add('error');
+    $('summary').textContent = 'The sound could not start. Tap Start to try again.';
+  });
+}
+
+function pause() { audio.pause(); }
+
+function resume() {
+  // The speaker may have gone to sleep, so leave time for it to wake before the next beep.
+  const next = nextBeep(audio.currentTime);
+  if (next < session.beeps) {
+    const afterPrevious = next ? beepTime(session, next - 1) + BEEP_SECONDS : 0;
+    audio.currentTime = Math.max(afterPrevious, Math.min(audio.currentTime, beepTime(session, next) - WAKE_SECONDS));
+  }
+  play();
+}
+
+function stop() {
+  setState('setup');
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  if (trackUrl) URL.revokeObjectURL(trackUrl);
+  trackUrl = null;
+}
+
+// Follow the audio itself, so calls, alarms and lock screen buttons stay in sync too.
+audio.addEventListener('play', () => { if (state === 'paused') setState('running'); });
+audio.addEventListener('pause', () => { if (state === 'running' && !audio.ended) setState('paused'); });
+audio.addEventListener('ended', () => { if (state !== 'setup') setState('done'); });
+
+$('start').addEventListener('click', start);
+$('stop').addEventListener('click', stop);
+$('main').addEventListener('click', () => {
+  if (state === 'running') pause();
+  else if (state === 'paused') resume();
+  else if (state === 'done') start();
+});
+
+if ('mediaSession' in navigator) {
+  const actions = {
+    play: () => { if (state === 'paused') resume(); },
+    pause,
+    stop
+  };
+  for (const [name, handler] of Object.entries(actions)) {
+    try { navigator.mediaSession.setActionHandler(name, handler); } catch { /* not supported here */ }
+  }
+}
+
+/* ---- Keep the screen on (optional) ---------------------------------------- */
+let wakeLock = null;
+async function updateWakeLock() {
+  const wanted = () => state === 'running' && session.awake && document.visibilityState === 'visible';
+  if (wanted() && !wakeLock && navigator.wakeLock) {
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (!wanted() || wakeLock) { lock.release(); return; }
+      wakeLock = lock;
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+    } catch { /* refused, for example in Low Power Mode */ }
+  } else if (!wanted() && wakeLock) {
+    wakeLock.release();
+    wakeLock = null;
+  }
+}
+document.addEventListener('visibilitychange', updateWakeLock);
+
+/* ---- Display ------------------------------------------------------------- */
+// How many beeps have started by time t. Also the index of the next one.
+function nextBeep(t) {
+  return Math.min(session.beeps, Math.max(0, Math.floor((t - session.delay) / session.interval + 1e-6) + 1));
+}
+
+function setState(next) {
+  state = next;
+  $('setup').hidden = state !== 'setup';
+  $('run').hidden = state === 'setup';
+  $('main').textContent = { running: 'Pause', paused: 'Resume', done: 'Go again' }[state] || '';
+  $('stop').textContent = state === 'done' ? 'Settings' : 'Stop';
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = state === 'setup' || !window.MediaMetadata ? null : new MediaMetadata({
+      title: `${session.beeps} beeps, ${session.interval}s apart`,
+      artist: 'Cadence Timer',
+      artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }]
+    });
+  }
+  updateWakeLock();
+  draw();
+}
+
+function setText(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+
+function draw() {
+  let filled = 0, beeping = false;
+  if (state !== 'setup') {
+    const t = audio.currentTime;
+    const done = state === 'done';
+    const next = done ? session.beeps : nextBeep(t);
+    const finished = next === session.beeps;
+    const from = next ? beepTime(session, next - 1) : 0;
+    const to = beepTime(session, next);
+    beeping = state === 'running' && next > 0 && t - from < BEEP_SECONDS;
+    filled = finished ? 1 : (t - from) / (to - from);
+    setText('label', state === 'paused' ? 'Paused' : finished ? 'All beeps finished' : next ? 'Next beep in' : 'Get ready');
+    setText('count', finished ? 'Done' : String(Math.max(1, Math.ceil(to - t))));
+    $('count').classList.toggle('word', finished);
+    setText('progress', `${next} of ${session.beeps} beeps, ${clock(Math.min(t, lastBeepTime(session)))} of ${clock(lastBeepTime(session))}`);
+  }
+  $('fill').style.transform = `scaleY(${Math.min(1, Math.max(0, filled))})`;
+  document.body.classList.toggle('beeping', beeping);
+}
+
+(function tick() {
+  if (state === 'running') draw();
+  requestAnimationFrame(tick);
+})();
+
+showSettings();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* online only */ });
+</script>
+</body>
+</html>
