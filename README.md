@@ -1,7 +1,7 @@
 # Cadence Timer
 
 A home-screen web app that plays evenly spaced beeps for workout sets.
-Defaults: 15 seconds to get ready, then 15 beeps, 34 seconds apart.
+Defaults: 10 seconds to get ready, then 25 beeps, 35 seconds apart.
 
 There is nothing to build. `index.html` is the whole app, and `sw.js` saves it
 on the phone so it works offline.

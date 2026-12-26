@@ -95,7 +95,7 @@
   .stepper input::-webkit-inner-spin-button,
   .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .row input[type=checkbox] { width: 28px; height: 28px; margin-right: 10px; accent-color: var(--beep); }
-  #summary, #finish { font-variant-numeric: tabular-nums; }
+  #summary, #finish, #ends { font-variant-numeric: tabular-nums; }
   .error { color: var(--error); }
 
   #run { text-align: center; }
@@ -109,7 +109,8 @@
     font-variant-numeric: tabular-nums;
   }
   #count.word { font-size: min(24vw, 112px); }
-  #progress { font-size: 20px; font-variant-numeric: tabular-nums; }
+  #progress, #ends { font-size: 20px; }
+  #progress { font-variant-numeric: tabular-nums; }
 
   .actions { display: flex; gap: 12px; margin-top: auto; padding-top: 24px; }
   #run .actions { margin-top: 0; }
@@ -182,6 +183,7 @@
     <p id="label"></p>
     <p id="count"></p>
     <p id="progress" class="soft"></p>
+    <p id="ends"></p>
     <div class="actions">
       <button type="button" id="stop" class="secondary">Stop</button>
       <button type="button" id="main" class="primary">Pause</button>
@@ -240,8 +242,8 @@ function buildTrack(s) {
 /* ---- Settings ------------------------------------------------------------ */
 const $ = id => document.getElementById(id);
 const FIELDS = ['beeps', 'interval', 'delay'];
-const STORE = 'cadence-timer.settings';
-const settings = { beeps: 15, interval: 34, delay: 15, awake: false };
+const STORE = 'cadence-timer.settings.2';   // change the number to make new defaults replace saved settings
+const settings = { beeps: 25, interval: 35, delay: 10, awake: false };
 
 try {
   const saved = JSON.parse(localStorage.getItem(STORE)) || {};
@@ -282,12 +284,19 @@ function showSettings() {
   showFinish();
 }
 
+function timeOfDay(ms) {
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 // When the last beep would sound if you tapped Start now.
 function showFinish() {
-  const at = new Date(Date.now() + lastBeepTime(settings) * 1000);
-  setText('finish', `Finishes at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+  setText('finish', `Finishes at ${timeOfDay(Date.now() + lastBeepTime(settings) * 1000)}`);
 }
-setInterval(() => { if (state === 'setup') showFinish(); }, 1000);
+// The finish time moves later while you wait to start, and while paused.
+setInterval(() => {
+  if (state === 'setup') showFinish();
+  else if (state === 'paused') draw();
+}, 1000);
 
 for (const key of FIELDS) {
   $(key).addEventListener('change', () => {
@@ -309,6 +318,7 @@ const audio = new Audio();
 let state = 'setup';          // setup | running | paused | done
 let session = null;           // the settings the current track was built from
 let trackUrl = null;
+let endsAt = 0;               // clock time of the last beep, in milliseconds
 
 // Ask iOS to treat this as real playback: ignores the silent switch, keeps going when locked.
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
@@ -431,6 +441,12 @@ function draw() {
   setText('count', finished ? 'Done' : String(Math.max(1, Math.ceil(beepTime(session, next) - t))));
   $('count').classList.toggle('word', finished);
   setText('progress', `${next} of ${session.beeps} beeps, ${clock(Math.min(t, lastBeepTime(session)))} of ${clock(lastBeepTime(session))}`);
+  if (!finished) {
+    // Ignore tiny differences, so the time cannot flicker between two minutes.
+    const estimate = Date.now() + (lastBeepTime(session) - t) * 1000;
+    if (Math.abs(estimate - endsAt) > 1000) endsAt = estimate;
+  }
+  setText('ends', `${finished ? 'Finished' : 'Finishes'} at ${timeOfDay(endsAt)}`);
 }
 
 (function tick() {
