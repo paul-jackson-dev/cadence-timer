@@ -99,7 +99,18 @@
   .error { color: var(--error); }
 
   #run { text-align: center; }
-  #label { font-size: 20px; font-weight: 600; }
+  #label { min-height: 1.4em; font-size: 20px; font-weight: 600; }  /* keeps its space when empty, so nothing jumps */
+  #side {
+    position: relative;
+    top: 0.07em;                /* capitals sit high in their line; this centers them by eye */
+    margin-top: auto;
+    font-size: min(23vw, 100px);
+    font-weight: 800;
+    line-height: 1.1;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  #side:empty { display: none; }
   #count {
     margin: auto 0;
     font-size: min(46vw, 34vh, 220px);
@@ -133,6 +144,7 @@
   @media (orientation: landscape) and (max-height: 480px) {
     main { max-width: 640px; padding-top: 12px; padding-bottom: 12px; }
     .row { min-height: 60px; }
+    #side { font-size: 56px; }
     #count { font-size: 38vh; }
     #count.word { font-size: 28vh; }
     .actions { padding-top: 12px; }
@@ -181,6 +193,7 @@
 
   <section id="run" hidden>
     <p id="label"></p>
+    <p id="side"></p>
     <p id="count"></p>
     <p id="progress" class="soft"></p>
     <p id="ends"></p>
@@ -242,13 +255,13 @@ function buildTrack(s) {
 /* ---- Settings ------------------------------------------------------------ */
 const $ = id => document.getElementById(id);
 const FIELDS = ['beeps', 'interval', 'delay'];
-const STORE = 'cadence-timer.settings.2';   // change the number to make new defaults replace saved settings
-const settings = { beeps: 25, interval: 35, delay: 10, awake: false };
+const STORE = 'cadence-timer.settings.3';   // change the number to make new defaults replace saved settings
+const settings = { beeps: 25, interval: 35, delay: 10, awake: true };
 
 try {
   const saved = JSON.parse(localStorage.getItem(STORE)) || {};
   for (const key of FIELDS) if (Number.isInteger(saved[key])) settings[key] = clamp(key, saved[key]);
-  settings.awake = saved.awake === true;
+  if (typeof saved.awake === 'boolean') settings.awake = saved.awake;
 } catch { /* nothing saved, or storage is unavailable */ }
 
 function clamp(key, value) {
@@ -437,7 +450,8 @@ function draw() {
   const t = audio.currentTime;
   const next = state === 'done' ? session.beeps : nextBeep(t);
   const finished = next === session.beeps;
-  setText('label', state === 'paused' ? 'Paused' : finished ? 'All beeps finished' : next ? 'Next beep in' : 'Get ready');
+  setText('label', state === 'paused' ? 'Paused' : finished ? 'All beeps finished' : '');
+  setText('side', finished ? '' : (next + 1) % 2 ? 'Right' : 'Left');        // odd beeps right, even beeps left
   setText('count', finished ? 'Done' : String(Math.max(1, Math.ceil(beepTime(session, next) - t))));
   $('count').classList.toggle('word', finished);
   setText('progress', `${next} of ${session.beeps} beeps, ${clock(Math.min(t, lastBeepTime(session)))} of ${clock(lastBeepTime(session))}`);
