@@ -220,6 +220,7 @@ const KEEP_ALIVE_LEVEL = 0.02;
 const TAIL_SECONDS = 1;       // so the last beep is not clipped
 const WAKE_SECONDS = 3;       // lead-in a sleeping Bluetooth speaker needs
 const MAX_SECONDS = 3600;
+const SIDE_HOLD_SECONDS = 10; // how long LEFT or RIGHT stays up after its beep
 
 const beepTime = (s, i) => s.delay + i * s.interval;                       // i counts from 0
 const lastBeepTime = s => beepTime(s, s.beeps - 1);
@@ -423,6 +424,16 @@ function nextBeep(t) {
   return Math.min(session.beeps, Math.max(0, Math.floor((t - session.delay) / session.interval + 1e-6) + 1));
 }
 
+// Odd beeps are right, even beeps are left. The side stays up for a while after its
+// beep, then changes to the next one. Short intervals switch halfway instead.
+function sideAt(t) {
+  const next = nextBeep(t);
+  const hold = session.interval > SIDE_HOLD_SECONDS ? SIDE_HOLD_SECONDS : session.interval / 2;
+  const holding = next > 0 && t < beepTime(session, next - 1) + hold;
+  const beep = holding ? next : next + 1;                                  // counts from 1
+  return beep % 2 ? 'Right' : 'Left';
+}
+
 function setState(next) {
   state = next;
   $('setup').hidden = state !== 'setup';
@@ -451,7 +462,7 @@ function draw() {
   const next = state === 'done' ? session.beeps : nextBeep(t);
   const finished = next === session.beeps;
   setText('label', state === 'paused' ? 'Paused' : finished ? 'All beeps finished' : '');
-  setText('side', finished ? '' : (next + 1) % 2 ? 'Right' : 'Left');        // odd beeps right, even beeps left
+  setText('side', finished ? '' : sideAt(t));
   setText('count', finished ? 'Done' : String(Math.max(1, Math.ceil(beepTime(session, next) - t))));
   $('count').classList.toggle('word', finished);
   setText('progress', `${next} of ${session.beeps} beeps, ${clock(Math.min(t, lastBeepTime(session)))} of ${clock(lastBeepTime(session))}`);
